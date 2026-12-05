@@ -55,4 +55,32 @@ public class JsonCatalogPluginTests
         Assert.Equal("123", row.GetProperty("id").GetString());
         Assert.Equal("Música.mp3", row.GetProperty("name").GetString());
     }
+    [Fact]
+    public async Task WriteAsyncPreservesTagDefinitionsAndTypedProperties()
+    {
+        const string input = """
+            {
+                "nodes": [{"id":"track-1","name":"Track","properties":{"Tags":["tag-favorites"],"CapturePaused":true,"SkyCD.Capture.SourceId":"street & 1"}}],
+                "tagDefinitions": [{"id":"tag-favorites","name":"Favorites VALUES (2026)"}]
+            }
+            """;
+        using var source = JsonDocument.Parse(input);
+        await using var target = new MemoryStream();
+        var result = await new JsonCatalogPlugin().WriteAsync(new FileFormatWriteRequest
+        {
+            FormatId = "skycd-json",
+            Target = target,
+            Payload = source.RootElement
+        });
+
+        Assert.True(result.Success, result.Error);
+        target.Position = 0;
+        using var output = await JsonDocument.ParseAsync(target);
+        var payload = output.RootElement.GetProperty("payload");
+        Assert.Equal("Favorites VALUES (2026)", payload.GetProperty("tagDefinitions")[0].GetProperty("name").GetString());
+        var properties = payload.GetProperty("nodes")[0].GetProperty("properties");
+        Assert.Equal("tag-favorites", properties.GetProperty("Tags")[0].GetString());
+        Assert.True(properties.GetProperty("CapturePaused").GetBoolean());
+        Assert.Equal("street & 1", properties.GetProperty("SkyCD.Capture.SourceId").GetString());
+    }
 }
