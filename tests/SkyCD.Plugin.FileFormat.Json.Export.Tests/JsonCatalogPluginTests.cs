@@ -1,86 +1,168 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.Plugin.FileFormat.Json.Export;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.Json.Export.Tests;
 
-public class JsonCatalogPluginTests
+public sealed class JsonCatalogPluginTests : IDisposable
 {
-    [Fact]
-    public void SupportedFormat_ExposesJsonExportMetadata()
-    {
-        var format = new JsonCatalogPlugin().SupportedFormat;
+    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("skycd-json-export-");
 
-        Assert.Equal("skycd-json", format.FormatId);
-        Assert.Contains(".json", format.Extensions);
-        Assert.False(format.CanRead);
-        Assert.True(format.CanWrite);
+    public void Dispose() => workspace.Delete(recursive: true);
+
+    [Fact]
+    public void SupportedFormat_ExposesOnlyTheExporterRole()
+    {
+        var plugin = new JsonCatalogPlugin();
+        Assert.IsAssignableFrom<IFileExporter>(plugin);
+        Assert.IsNotAssignableFrom<IFileReader>(plugin);
+        Assert.Equal("skycd-json", plugin.SupportedFormat.FormatId);
+        Assert.Contains(".json", plugin.SupportedFormat.Extensions);
+        Assert.False(plugin.SupportedFormat.CanRead);
+        Assert.True(plugin.SupportedFormat.CanWrite);
     }
 
     [Fact]
-    public async Task ReadAsync_RejectsInput()
+    public async Task AssessDataLossAsync_PreservesEntryData()
     {
-        var result = await new JsonCatalogPlugin().ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "skycd-json",
-            Source = Stream.Null
-        });
+        IFileWriter plugin = new JsonCatalogPlugin();
+        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File);
 
-        Assert.False(result.Success);
-        Assert.Null(result.Payload);
+        var assessment = await plugin.AssessDataLossAsync("catalog.json", new[] { entry }.ToAsyncEnumerable());
+
+        Assert.Empty(assessment);
     }
 
     [Fact]
-    public async Task WriteAsync_PreservesTheSchemaAndPayload()
+    public async Task WriteAsync_StreamsRowsInInputOrderWithTheExistingEnvelope()
     {
-        await using var target = new MemoryStream();
-        var rows = new[] { new { Id = "123", Name = "Música.mp3" } };
-        var write = await new JsonCatalogPlugin().WriteAsync(new FileFormatWriteRequest
-        {
-            FormatId = "skycd-json",
-            Target = target,
-            Payload = rows
-        });
-        Assert.True(write.Success, write.Error);
-
-        target.Position = 0;
-        using var document = await JsonDocument.ParseAsync(target);
-        var root = document.RootElement;
-        Assert.Equal("skycd.catalog.v1", root.GetProperty("schemaVersion").GetString());
-        var row = Assert.Single(root.GetProperty("payload").EnumerateArray());
-        Assert.Equal("123", row.GetProperty("id").GetString());
-        Assert.Equal("Música.mp3", row.GetProperty("name").GetString());
-    }
-    [Fact]
-    public async Task WriteAsyncPreservesTagDefinitionsAndTypedProperties()
-    {
-        const string input = """
+        var target = Path.Combine(workspace.FullName, "catalog.json");
+        var lastWriteTime = new DateTimeOffset(2026, 12, 10, 2, 45, 37, TimeSpan.FromHours(2));
+        CatalogRecord[] records =
+        [
+            new("b", "Folder", CatalogRecordKind.Folder)
             {
-                "nodes": [{"id":"track-1","name":"Track","properties":{"Tags":["tag-favorites"],"CapturePaused":true,"SkyCD.Capture.SourceId":"street & 1"}}],
-                "tagDefinitions": [{"id":"tag-favorites","name":"Favorites VALUES (2026)"}]
+                Path = "/Folder",
+                SourceType = "internet-source",
+                ChildrenCount = 1,
+                ContentsState = CatalogRecordContentsState.Incomplete
+            },
+            new("a", "Música.mp3", CatalogRecordKind.File)
+            {
+                ParentId = "b",
+                Size = 512,
+                Status = "tracked",
+                Properties = new Dictionary<string, object?>
+                {
+                    ["Tag"] = "case-sensitive",
+                    ["tag"] = 42,
+                    ["CapturePaused"] = true,
+                    ["LastWriteTime"] = lastWriteTime
+                }
             }
-            """;
-        using var source = JsonDocument.Parse(input);
-        await using var target = new MemoryStream();
-        var result = await new JsonCatalogPlugin().WriteAsync(new FileFormatWriteRequest
-        {
-            FormatId = "skycd-json",
-            Target = target,
-            Payload = source.RootElement
-        });
+        ];
+        var bytesWritten = await new JsonCatalogPlugin().WriteAsync(target, records.ToAsyncEnumerable());
 
-        Assert.True(result.Success, result.Error);
-        target.Position = 0;
-        using var output = await JsonDocument.ParseAsync(target);
+        await using var stream = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Equal(stream.Length, bytesWritten);
+        using var output = await JsonDocument.ParseAsync(stream);
+        var root = output.RootElement;
+        Assert.Equal("skycd.catalog.v1", root.GetProperty("schemaVersion").GetString());
+        Assert.Collection(root.GetProperty("payload").EnumerateArray(), folder =>
+        {
+            Assert.Equal("b", folder.GetProperty("nodeId").GetString());
+            Assert.Equal("Folder", folder.GetProperty("type").GetString());
+            Assert.Equal("folder", folder.GetProperty("kind").GetString());
+            Assert.Equal("/Folder", folder.GetProperty("path").GetString());
+            Assert.Equal(1, folder.GetProperty("childrenCount").GetInt64());
+            Assert.Equal("Incomplete", folder.GetProperty("contentsState").GetString());
+            Assert.False(folder.TryGetProperty("modified", out _));
+            Assert.Equal("internet-source", folder.GetProperty("properties").GetProperty("skycd.live_source_type").GetString());
+        }, file =>
+        {
+            Assert.Equal("a", file.GetProperty("id").GetString());
+            Assert.Equal("b", file.GetProperty("parentId").GetString());
+            Assert.Equal("Música.mp3", file.GetProperty("name").GetString());
+            Assert.Equal(512, file.GetProperty("sizeBytes").GetInt64());
+            Assert.Equal("tracked", file.GetProperty("status").GetString());
+            var properties = file.GetProperty("properties");
+            Assert.Equal("case-sensitive", properties.GetProperty("Tag").GetString());
+            Assert.Equal(42, properties.GetProperty("tag").GetInt32());
+            Assert.True(properties.GetProperty("CapturePaused").GetBoolean());
+            var modified = file.GetProperty("modified");
+            Assert.Equal(lastWriteTime, modified.GetDateTimeOffset());
+            Assert.True(JsonElement.DeepEquals(properties.GetProperty("LastWriteTime"), modified));
+        });
+    }
+
+    [Fact]
+    public async Task WriteAsync_EmbedsNamedSectionsNextToNodes()
+    {
+        var target = Path.Combine(workspace.FullName, "catalog.json");
+        using var tags = JsonDocument.Parse("""[{"id":"favorite","name":"Favorite"}]""");
+        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        {
+            Properties = new Dictionary<string, object?>
+            {
+                ["Tags"] = new[] { "favorite" },
+                ["SkyCD.Capture.SourceId"] = "street & 1"
+            }
+        };
+        await new JsonCatalogPlugin().WriteAsync(target, new[] { entry }.ToAsyncEnumerable(),
+            new Dictionary<string, object?>
+            {
+                ["tagDefinitions"] = tags.RootElement,
+                ["locationDefinitions"] = new[] { new { Id = "basement", Name = "Basement" } }
+            });
+
+        await using var stream = File.OpenRead(target);
+        using var output = await JsonDocument.ParseAsync(stream);
         var payload = output.RootElement.GetProperty("payload");
-        Assert.Equal("Favorites VALUES (2026)", payload.GetProperty("tagDefinitions")[0].GetProperty("name").GetString());
-        var properties = payload.GetProperty("nodes")[0].GetProperty("properties");
-        Assert.Equal("tag-favorites", properties.GetProperty("Tags")[0].GetString());
-        Assert.True(properties.GetProperty("CapturePaused").GetBoolean());
+        var properties = Assert.Single(payload.GetProperty("nodes").EnumerateArray()).GetProperty("properties");
+        Assert.Equal("favorite", Assert.Single(properties.GetProperty("Tags").EnumerateArray()).GetString());
         Assert.Equal("street & 1", properties.GetProperty("SkyCD.Capture.SourceId").GetString());
+        Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
+        Assert.Equal("basement", payload.GetProperty("locationDefinitions")[0].GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsReservedSectionsBeforeWriting()
+    {
+        var target = Path.Combine(workspace.FullName, "catalog.json");
+        using var section = JsonDocument.Parse("[]");
+        await Assert.ThrowsAsync<ArgumentException>(() => new JsonCatalogPlugin().WriteAsync(
+            target, AsyncEnumerable.Empty<CatalogRecord>(),
+            new Dictionary<string, object?> { ["nodes"] = section.RootElement }));
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public async Task WriteAsync_ObservesCancellationBeforeWriting()
+    {
+        var target = Path.Combine(workspace.FullName, "catalog.json");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new JsonCatalogPlugin().WriteAsync(
+            target, AsyncEnumerable.Empty<CatalogRecord>(), cancellationToken: cancellation.Token));
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public async Task WriteAsync_DoesNotReplaceAnExistingFile()
+    {
+        var target = Path.Combine(workspace.FullName, "catalog.json");
+        await File.WriteAllTextAsync(target, "previous export");
+
+        await Assert.ThrowsAsync<IOException>(() => new JsonCatalogPlugin().WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>()));
+
+        Assert.Equal("previous export", await File.ReadAllTextAsync(target));
     }
 }

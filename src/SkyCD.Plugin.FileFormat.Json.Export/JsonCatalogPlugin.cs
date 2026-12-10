@@ -1,15 +1,25 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
 
 namespace SkyCD.Plugin.FileFormat.Json.Export;
 
-public sealed class JsonCatalogPlugin : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
+public sealed class JsonCatalogPlugin : IFileExporter
 {
     private const string SchemaVersion = "skycd.catalog.v1";
+    private const string LiveSourceTypeProperty = "skycd.live_source_type";
+
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     public FileFormatDescriptor SupportedFormat =>
         new(
             FormatId: "skycd-json",
@@ -21,48 +31,88 @@ public sealed class JsonCatalogPlugin : IFileFormatPluginCapability, IDataLossAw
 
     public int ExactPropertyNamesVersion => 1;
 
-    public bool PreservesCatalogScope => false;
-
-    public FileFormatDataLossAssessment AssessDataLoss(FileFormatDataLossRequest request) =>
-        new(FileFormatDataLossAssessmentBuilder.AssessEntries(request, FileFormatEntryFieldSupport.All));
-
-    public Task<FileFormatReadResult> ReadAsync(FileFormatReadRequest request,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new FileFormatReadResult { Success = false, Error = "This format is export-only." });
-
-    public async Task<FileFormatWriteResult> WriteAsync(FileFormatWriteRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        try
+        var rows = ProjectRowsAsync(records, cancellationToken);
+        object payload = rows;
+        if (metadata is { Count: > 0 })
         {
-            var envelope = new Dictionary<string, object?>
+            var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["schemaVersion"] = SchemaVersion,
-                ["payload"] = request.Payload
+                ["nodes"] = rows
             };
-            await JsonSerializer.SerializeAsync(
-                request.Target,
-                envelope,
-                new JsonSerializerOptions
+            foreach (var (name, value) in metadata)
+            {
+                if (!fields.TryAdd(name, value))
                 {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-                },
-                cancellationToken: cancellationToken);
-            await request.Target.FlushAsync(cancellationToken);
+                    throw new ArgumentException($"Reserved JSON catalog section '{name}'.", nameof(metadata));
+                }
+            }
 
-            return new FileFormatWriteResult
-            {
-                Success = true
-            };
+            payload = fields;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+
+        var envelope = new Dictionary<string, object?>
         {
-            return new FileFormatWriteResult
+            ["schemaVersion"] = SchemaVersion,
+            ["payload"] = payload
+        };
+
+        long bytesWritten;
+        await using (var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
+                         FileShare.None, bufferSize: 4096, useAsync: true))
+        {
+            await JsonSerializer.SerializeAsync(output, envelope, SerializerOptions, cancellationToken);
+            await output.FlushAsync(cancellationToken);
+            bytesWritten = output.Length;
+        }
+
+        return bytesWritten;
+    }
+
+    private static async IAsyncEnumerable<Dictionary<string, object?>> ProjectRowsAsync(
+        IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var properties = new Dictionary<string, object?>(record.Properties, StringComparer.Ordinal);
+            if (record.SourceType is not null)
             {
-                Success = false,
-                Error = exception.Message
+                properties[LiveSourceTypeProperty] = record.SourceType;
+            }
+
+            var kind = record.Kind.ToString();
+            var row = new Dictionary<string, object?>
+            {
+                ["id"] = record.Id,
+                ["nodeId"] = record.Id,
+                ["parentId"] = record.ParentId,
+                ["name"] = record.Name,
+                ["type"] = kind,
+                ["kind"] = kind.ToLowerInvariant(),
+                ["size"] = record.Size,
+                ["sizeBytes"] = record.Size,
+                ["childrenCount"] = record.ChildrenCount,
+                ["contentsState"] = record.ContentsState.ToString(),
+                ["status"] = record.Status,
+                ["properties"] = properties
             };
+
+            var path = record.Path ?? properties.GetValueOrDefault("Path")?.ToString();
+            if (!string.IsNullOrEmpty(path))
+            {
+                row["path"] = path;
+            }
+
+            if (properties.GetValueOrDefault("LastWriteTime") is { } modified)
+            {
+                row["modified"] = modified;
+            }
+
+            yield return row;
         }
     }
 }
