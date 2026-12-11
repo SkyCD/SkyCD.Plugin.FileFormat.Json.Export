@@ -1,0 +1,8 @@
+exceptions:
+  sky_cd:
+    plugin:
+      file_format:
+        json:
+          export:
+            exceptions:
+              json_reserved_section_exception: "JSON katalogo metaduomenyse naudojamas rezervuotas skyriaus pavadinimas."
