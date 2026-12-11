@@ -1,3 +1,5 @@
+using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
+using SkyCD.SDK.Localization;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
@@ -13,6 +15,13 @@ namespace SkyCD.Plugin.FileFormat.Json.Export;
 
 public sealed class JsonCatalogPlugin : IFileExporter
 {
+    public JsonCatalogPlugin(ITranslationRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(JsonCatalogPlugin).Assembly,
+            "SkyCD.Plugin.FileFormat.Json.Export.Translations."));
+    }
+
     private const string SchemaVersion = "skycd.catalog.v1";
     private const string LiveSourceTypeProperty = "skycd.live_source_type";
 
@@ -48,7 +57,7 @@ public sealed class JsonCatalogPlugin : IFileExporter
             {
                 if (!fields.TryAdd(name, value))
                 {
-                    throw new ArgumentException($"Reserved JSON catalog section '{name}'.", nameof(metadata));
+                    throw new JsonReservedSectionException(name);
                 }
             }
 
