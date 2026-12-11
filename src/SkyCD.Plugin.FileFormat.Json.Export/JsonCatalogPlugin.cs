@@ -1,3 +1,4 @@
+using SkyCD.SDK.Capabilities.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -107,7 +108,7 @@ public sealed class JsonCatalogPlugin : IFileExporter
                 row["path"] = path;
             }
 
-            if (properties.GetValueOrDefault("LastWriteTime") is { } modified)
+            if (properties.GetValueOrDefault(KnownPropertyKeys.LastWriteTime) is { } modified)
             {
                 row["modified"] = modified;
             }

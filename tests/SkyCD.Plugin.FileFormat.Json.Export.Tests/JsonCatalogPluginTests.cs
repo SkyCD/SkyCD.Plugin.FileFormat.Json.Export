@@ -1,3 +1,4 @@
+using SkyCD.SDK.Capabilities.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -65,7 +66,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                     ["Tag"] = "case-sensitive",
                     ["tag"] = 42,
                     ["CapturePaused"] = true,
-                    ["LastWriteTime"] = lastWriteTime
+                    [KnownPropertyKeys.LastWriteTime] = lastWriteTime
                 }
             }
         ];
@@ -99,7 +100,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
             Assert.True(properties.GetProperty("CapturePaused").GetBoolean());
             var modified = file.GetProperty("modified");
             Assert.Equal(lastWriteTime, modified.GetDateTimeOffset());
-            Assert.True(JsonElement.DeepEquals(properties.GetProperty("LastWriteTime"), modified));
+            Assert.True(JsonElement.DeepEquals(properties.GetProperty(KnownPropertyKeys.LastWriteTime), modified));
         });
     }
 
