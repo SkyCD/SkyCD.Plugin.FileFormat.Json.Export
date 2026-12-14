@@ -25,6 +25,6 @@ jobs:
     with:
       publish: true
       min-host-version: '3.0.2'
-      min-host-version-since: '0.1.4'
+      min-host-version-since: '0.1.5'
       display-name: JSON Catalog Export
       max-host-version: '3.2147483647.2147483647.2147483647'
