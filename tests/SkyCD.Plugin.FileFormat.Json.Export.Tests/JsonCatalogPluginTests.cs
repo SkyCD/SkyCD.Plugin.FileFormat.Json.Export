@@ -40,7 +40,37 @@ public sealed class JsonCatalogPluginTests : IDisposable
 
         var assessment = await plugin.AssessDataLossAsync("catalog.json", new[] { entry }.ToAsyncEnumerable());
 
-        Assert.Empty(assessment);
+        Assert.Collection(assessment, tags =>
+        {
+            Assert.Equal(("tags", "tagDefinitions", 0), (tags.Category, tags.Name, tags.AffectedCount));
+        }, locations =>
+        {
+            Assert.Equal(("locations", "locationDefinitions", 0),
+                (locations.Category, locations.Name, locations.AffectedCount));
+        });
+    }
+
+    [Fact]
+    public async Task AssessDataLossAsync_WarnsAboutOlderReadersWithoutCollapsingNames()
+    {
+        var writer = new JsonCatalogPlugin(new RecordingTranslationRegistry());
+        var record = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        {
+            Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+        };
+        var records = new[] { record };
+        var target = Path.Combine(workspace.FullName, "compatibility.json");
+
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()),
+            item => item.AffectedCount > 0);
+        Assert.Equal("propertyNameOlderReaderCompatibility", warning.Name);
+        Assert.Equal("Track (Rating / rating)", warning.Sample);
+
+        await writer.WriteAsync(target, records.ToAsyncEnumerable());
+        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(target));
+        var properties = output.RootElement.GetProperty("payload")[0].GetProperty("properties");
+        Assert.Equal(3, properties.GetProperty("Rating").GetInt32());
+        Assert.Equal(4, properties.GetProperty("rating").GetInt32());
     }
 
     [Fact]
