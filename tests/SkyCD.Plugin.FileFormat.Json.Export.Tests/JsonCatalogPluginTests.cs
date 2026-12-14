@@ -40,7 +40,14 @@ public sealed class JsonCatalogPluginTests : IDisposable
 
         var assessment = await plugin.AssessDataLossAsync("catalog.json", new[] { entry }.ToAsyncEnumerable());
 
-        Assert.Empty(assessment);
+        Assert.Collection(assessment, tags =>
+        {
+            Assert.Equal(("tags", "tagDefinitions", 0), (tags.Category, tags.Name, tags.AffectedCount));
+        }, locations =>
+        {
+            Assert.Equal(("locations", "locationDefinitions", 0),
+                (locations.Category, locations.Name, locations.AffectedCount));
+        });
     }
 
     [Fact]
@@ -54,7 +61,8 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var records = new[] { record };
         var target = Path.Combine(workspace.FullName, "compatibility.json");
 
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()));
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()),
+            item => item.AffectedCount > 0);
         Assert.Equal("propertyNameOlderReaderCompatibility", warning.Name);
         Assert.Equal("Track (Rating / rating)", warning.Sample);
 

@@ -53,7 +53,12 @@ public sealed class JsonCatalogPlugin : IFileExporter
             olderReaders.Add(record);
         }
 
-        return [.. olderReaders.GetLosses()];
+        return
+        [
+            .. olderReaders.GetLosses(),
+            new("tags", "tagDefinitions", 0),
+            new("locations", "locationDefinitions", 0)
+        ];
     }
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
