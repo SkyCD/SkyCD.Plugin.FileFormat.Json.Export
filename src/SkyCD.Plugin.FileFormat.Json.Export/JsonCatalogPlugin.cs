@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.Json.Export.Export;
 using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
 using SkyCD.SDK.Localization;
 using SkyCD.SDK.Properties;
@@ -40,6 +41,20 @@ public sealed class JsonCatalogPlugin : IFileExporter
             CanWrite: true);
 
     public int ExactPropertyNamesVersion => 1;
+
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var olderReaders = new OlderReaderPropertyNameAssessment();
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            olderReaders.Add(record);
+        }
+
+        return [.. olderReaders.GetLosses()];
+    }
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)

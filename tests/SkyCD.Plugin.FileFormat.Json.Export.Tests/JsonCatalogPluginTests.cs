@@ -44,6 +44,28 @@ public sealed class JsonCatalogPluginTests : IDisposable
     }
 
     [Fact]
+    public async Task AssessDataLossAsync_WarnsAboutOlderReadersWithoutCollapsingNames()
+    {
+        var writer = new JsonCatalogPlugin(new RecordingTranslationRegistry());
+        var record = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        {
+            Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+        };
+        var records = new[] { record };
+        var target = Path.Combine(workspace.FullName, "compatibility.json");
+
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()));
+        Assert.Equal("propertyNameOlderReaderCompatibility", warning.Name);
+        Assert.Equal("Track (Rating / rating)", warning.Sample);
+
+        await writer.WriteAsync(target, records.ToAsyncEnumerable());
+        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(target));
+        var properties = output.RootElement.GetProperty("payload")[0].GetProperty("properties");
+        Assert.Equal(3, properties.GetProperty("Rating").GetInt32());
+        Assert.Equal(4, properties.GetProperty("rating").GetInt32());
+    }
+
+    [Fact]
     public async Task WriteAsync_StreamsRowsInInputOrderWithTheExistingEnvelope()
     {
         var target = Path.Combine(workspace.FullName, "catalog.json");
