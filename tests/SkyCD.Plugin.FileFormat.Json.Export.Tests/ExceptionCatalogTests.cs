@@ -12,7 +12,7 @@ public sealed class ExceptionCatalogTests
     public void RegistersValidationErrorTranslations(string culture)
     {
         Assert.Single(typeof(JsonCatalogPlugin).GetConstructors());
-        var registry = new RecordingTranslationRegistry();
+        var registry = new RecordingTranslationService();
         _ = new JsonCatalogPlugin(registry);
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);

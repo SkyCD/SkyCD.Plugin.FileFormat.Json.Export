@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using SkyCD.Plugin.FileFormat.Json.Export.Export;
 using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
 using SkyCD.SDK.Localization;
@@ -16,7 +17,7 @@ namespace SkyCD.Plugin.FileFormat.Json.Export;
 
 public sealed class JsonCatalogPlugin : IFileExporter
 {
-    public JsonCatalogPlugin(ITranslationRegistry registry)
+    public JsonCatalogPlugin(ITranslationService registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(JsonCatalogPlugin).Assembly,
