@@ -44,8 +44,9 @@ public sealed class JsonCatalogPlugin : IFileExporter
     public int ExactPropertyNamesVersion => 1;
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
+        ICatalogReadRepository catalog, CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var olderReaders = new OlderReaderPropertyNameAssessment();
         await foreach (var record in records.WithCancellation(cancellationToken))
@@ -62,9 +63,10 @@ public sealed class JsonCatalogPlugin : IFileExporter
         ];
     }
 
-    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var rows = ProjectRowsAsync(records, cancellationToken);
         object payload = rows;
