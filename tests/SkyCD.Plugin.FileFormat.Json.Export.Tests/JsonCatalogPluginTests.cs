@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
 using SkyCD.SDK.Properties;
 using System;
@@ -38,7 +39,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         IFileWriter plugin = new JsonCatalogPlugin(new RecordingTranslationService());
         var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File);
 
-        var assessment = await plugin.AssessDataLossAsync("catalog.json", new[] { entry }.ToAsyncEnumerable());
+        var assessment = await plugin.AssessDataLossAsync("catalog.json", new InMemoryCatalogRepository(new[] { entry }));
 
         Assert.Collection(assessment, tags =>
         {
@@ -61,12 +62,12 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var records = new[] { record };
         var target = Path.Combine(workspace.FullName, "compatibility.json");
 
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()),
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new InMemoryCatalogRepository(records)),
             item => item.AffectedCount > 0);
         Assert.Equal("propertyNameOlderReaderCompatibility", warning.Name);
         Assert.Equal("Track (Rating / rating)", warning.Sample);
 
-        await writer.WriteAsync(target, records.ToAsyncEnumerable());
+        await writer.WriteAsync(target, new InMemoryCatalogRepository(records));
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(target));
         var properties = output.RootElement.GetProperty("payload")[0].GetProperty("properties");
         Assert.Equal(3, properties.GetProperty("Rating").GetInt32());
@@ -101,7 +102,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 }
             }
         ];
-        var bytesWritten = await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, records.ToAsyncEnumerable());
+        var bytesWritten = await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(records));
 
         await using var stream = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None);
         Assert.Equal(stream.Length, bytesWritten);
@@ -148,7 +149,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 ["SkyCD.Capture.SourceId"] = "street & 1"
             }
         };
-        await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new[] { entry }.ToAsyncEnumerable(),
+        await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }),
             new Dictionary<string, object?>
             {
                 ["tagDefinitions"] = tags.RootElement,
@@ -172,7 +173,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         using var section = JsonDocument.Parse("[]");
         var plugin = new JsonCatalogPlugin(new RecordingTranslationService());
         var exception = await Assert.ThrowsAsync<JsonReservedSectionException>(() => plugin.WriteAsync(
-            target, AsyncEnumerable.Empty<CatalogRecord>(),
+            target, new InMemoryCatalogRepository(),
             new Dictionary<string, object?> { ["nodes"] = section.RootElement }));
         Assert.Equal("nodes", exception.SectionName);
         Assert.Contains("'nodes'", exception.Message, StringComparison.Ordinal);
@@ -186,7 +187,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(
-            target, AsyncEnumerable.Empty<CatalogRecord>(), cancellationToken: cancellation.Token));
+            target, new InMemoryCatalogRepository(), cancellationToken: cancellation.Token));
         Assert.False(File.Exists(target));
     }
 
@@ -196,7 +197,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var target = Path.Combine(workspace.FullName, "catalog.json");
         await File.WriteAllTextAsync(target, "previous export");
 
-        await Assert.ThrowsAsync<IOException>(() => new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, AsyncEnumerable.Empty<CatalogRecord>()));
+        await Assert.ThrowsAsync<IOException>(() => new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository()));
 
         Assert.Equal("previous export", await File.ReadAllTextAsync(target));
     }
