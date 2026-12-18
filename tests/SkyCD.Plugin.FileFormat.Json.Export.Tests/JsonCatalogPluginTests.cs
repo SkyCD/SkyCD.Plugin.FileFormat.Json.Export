@@ -57,7 +57,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var writer = new JsonCatalogPlugin(new RecordingTranslationService());
         var record = new CatalogRecord("track", "Track", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
         };
         var records = new[] { record };
         var target = Path.Combine(workspace.FullName, "compatibility.json");
@@ -93,7 +93,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 ParentId = "b",
                 Size = 512,
                 Status = "tracked",
-                Properties = new Dictionary<string, object?>
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection
                 {
                     ["Tag"] = "case-sensitive",
                     ["tag"] = 42,
@@ -141,12 +141,17 @@ public sealed class JsonCatalogPluginTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "catalog.json");
         using var tags = JsonDocument.Parse("""[{"id":"favorite","name":"Favorite"}]""");
-        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.Folder)
         {
-            Properties = new Dictionary<string, object?>
+            SourceType = "magix.account",
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
                 ["Tags"] = new[] { "favorite" },
-                ["SkyCD.Capture.SourceId"] = "street & 1"
+                [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
+                {
+                    ["isEnabled"] = true,
+                    ["accountId"] = "b11328c61b1a402a9d88778d75816b10"
+                }
             }
         };
         await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }),
@@ -161,7 +166,11 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var payload = output.RootElement.GetProperty("payload");
         var properties = Assert.Single(payload.GetProperty("nodes").EnumerateArray()).GetProperty("properties");
         Assert.Equal("favorite", Assert.Single(properties.GetProperty("Tags").EnumerateArray()).GetString());
-        Assert.Equal("street & 1", properties.GetProperty("SkyCD.Capture.SourceId").GetString());
+        Assert.Equal("magix.account", properties.GetProperty(KnownPropertyKeys.LiveSourceType).GetString());
+        var configuration = properties.GetProperty(KnownPropertyKeys.LiveSourceConfiguration);
+        Assert.True(configuration.GetProperty("isEnabled").GetBoolean());
+        Assert.Equal("b11328c61b1a402a9d88778d75816b10", configuration.GetProperty("accountId").GetString());
+        Assert.False(properties.TryGetProperty("accountId", out _));
         Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
         Assert.Equal("basement", payload.GetProperty("locationDefinitions")[0].GetProperty("id").GetString());
     }
