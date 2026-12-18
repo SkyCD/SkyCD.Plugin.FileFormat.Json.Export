@@ -57,7 +57,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var writer = new JsonCatalogPlugin(new RecordingTranslationService());
         var record = new CatalogRecord("track", "Track", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
         };
         var records = new[] { record };
         var target = Path.Combine(workspace.FullName, "compatibility.json");
@@ -93,7 +93,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 ParentId = "b",
                 Size = 512,
                 Status = "tracked",
-                Properties = new Dictionary<string, object?>
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection
                 {
                     ["Tag"] = "case-sensitive",
                     ["tag"] = 42,
@@ -144,7 +144,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var entry = new CatalogRecord("track", "Track", CatalogRecordKind.Folder)
         {
             SourceType = "magix.account",
-            Properties = new Dictionary<string, object?>
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
                 ["Tags"] = new[] { "favorite" },
                 [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
