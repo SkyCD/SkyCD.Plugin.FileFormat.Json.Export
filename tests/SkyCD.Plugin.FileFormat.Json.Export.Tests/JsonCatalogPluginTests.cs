@@ -141,12 +141,12 @@ public sealed class JsonCatalogPluginTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "catalog.json");
         using var tags = JsonDocument.Parse("""[{"id":"favorite","name":"Favorite"}]""");
-        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.Folder)
         {
+            SourceType = "capture.street",
             Properties = new Dictionary<string, object?>
             {
-                ["Tags"] = new[] { "favorite" },
-                ["SkyCD.Capture.SourceId"] = "street & 1"
+                ["Tags"] = new[] { "favorite" }
             }
         };
         await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }),
@@ -161,7 +161,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var payload = output.RootElement.GetProperty("payload");
         var properties = Assert.Single(payload.GetProperty("nodes").EnumerateArray()).GetProperty("properties");
         Assert.Equal("favorite", Assert.Single(properties.GetProperty("Tags").EnumerateArray()).GetString());
-        Assert.Equal("street & 1", properties.GetProperty("SkyCD.Capture.SourceId").GetString());
+        Assert.Equal("capture.street", properties.GetProperty("skycd.live_source_type").GetString());
         Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
         Assert.Equal("basement", payload.GetProperty("locationDefinitions")[0].GetProperty("id").GetString());
     }
