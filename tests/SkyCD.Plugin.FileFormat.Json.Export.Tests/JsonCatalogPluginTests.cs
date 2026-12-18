@@ -150,7 +150,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
                 {
                     [SkyCD.SDK.Capabilities.Sources.LiveSourceConfiguration.IsEnabledProperty] = true,
-                    ["skycd.magix_account_id"] = "b11328c61b1a402a9d88778d75816b10"
+                    ["accountId"] = "b11328c61b1a402a9d88778d75816b10"
                 }
             }
         };
@@ -169,8 +169,8 @@ public sealed class JsonCatalogPluginTests : IDisposable
         Assert.Equal("magix.account", properties.GetProperty(KnownPropertyKeys.LiveSourceType).GetString());
         var configuration = properties.GetProperty(KnownPropertyKeys.LiveSourceConfiguration);
         Assert.True(configuration.GetProperty(SkyCD.SDK.Capabilities.Sources.LiveSourceConfiguration.IsEnabledProperty).GetBoolean());
-        Assert.Equal("b11328c61b1a402a9d88778d75816b10", configuration.GetProperty("skycd.magix_account_id").GetString());
-        Assert.False(properties.TryGetProperty("skycd.magix_account_id", out _));
+        Assert.Equal("b11328c61b1a402a9d88778d75816b10", configuration.GetProperty("accountId").GetString());
+        Assert.False(properties.TryGetProperty("accountId", out _));
         Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
         Assert.Equal("basement", payload.GetProperty("locationDefinitions")[0].GetProperty("id").GetString());
     }
