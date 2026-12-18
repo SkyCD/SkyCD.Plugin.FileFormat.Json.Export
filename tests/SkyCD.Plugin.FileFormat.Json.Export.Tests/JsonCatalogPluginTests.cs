@@ -149,7 +149,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 ["Tags"] = new[] { "favorite" },
                 [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
                 {
-                    [SkyCD.SDK.Capabilities.Sources.LiveSourceConfiguration.IsEnabledProperty] = true,
+                    ["isEnabled"] = true,
                     ["accountId"] = "b11328c61b1a402a9d88778d75816b10"
                 }
             }
@@ -168,7 +168,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         Assert.Equal("favorite", Assert.Single(properties.GetProperty("Tags").EnumerateArray()).GetString());
         Assert.Equal("magix.account", properties.GetProperty(KnownPropertyKeys.LiveSourceType).GetString());
         var configuration = properties.GetProperty(KnownPropertyKeys.LiveSourceConfiguration);
-        Assert.True(configuration.GetProperty(SkyCD.SDK.Capabilities.Sources.LiveSourceConfiguration.IsEnabledProperty).GetBoolean());
+        Assert.True(configuration.GetProperty("isEnabled").GetBoolean());
         Assert.Equal("b11328c61b1a402a9d88778d75816b10", configuration.GetProperty("accountId").GetString());
         Assert.False(properties.TryGetProperty("accountId", out _));
         Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
