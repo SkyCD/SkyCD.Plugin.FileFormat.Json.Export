@@ -143,10 +143,15 @@ public sealed class JsonCatalogPluginTests : IDisposable
         using var tags = JsonDocument.Parse("""[{"id":"favorite","name":"Favorite"}]""");
         var entry = new CatalogRecord("track", "Track", CatalogRecordKind.Folder)
         {
-            SourceType = "capture.street",
+            SourceType = "magix.account",
             Properties = new Dictionary<string, object?>
             {
-                ["Tags"] = new[] { "favorite" }
+                ["Tags"] = new[] { "favorite" },
+                [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
+                {
+                    ["skycd.magix_account_id"] = "b11328c61b1a402a9d88778d75816b10",
+                    ["skycd.remote_sync_enabled"] = "True"
+                }
             }
         };
         await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }),
@@ -161,7 +166,11 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var payload = output.RootElement.GetProperty("payload");
         var properties = Assert.Single(payload.GetProperty("nodes").EnumerateArray()).GetProperty("properties");
         Assert.Equal("favorite", Assert.Single(properties.GetProperty("Tags").EnumerateArray()).GetString());
-        Assert.Equal("capture.street", properties.GetProperty("skycd.live_source_type").GetString());
+        Assert.Equal("magix.account", properties.GetProperty(KnownPropertyKeys.LiveSourceType).GetString());
+        var configuration = properties.GetProperty(KnownPropertyKeys.LiveSourceConfiguration);
+        Assert.Equal("b11328c61b1a402a9d88778d75816b10", configuration.GetProperty("skycd.magix_account_id").GetString());
+        Assert.Equal("True", configuration.GetProperty("skycd.remote_sync_enabled").GetString());
+        Assert.False(properties.TryGetProperty("skycd.magix_account_id", out _));
         Assert.Equal("favorite", payload.GetProperty("tagDefinitions")[0].GetProperty("id").GetString());
         Assert.Equal("basement", payload.GetProperty("locationDefinitions")[0].GetProperty("id").GetString());
     }
