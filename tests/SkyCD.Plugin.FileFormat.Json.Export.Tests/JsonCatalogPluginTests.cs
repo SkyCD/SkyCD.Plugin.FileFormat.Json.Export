@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.Plugin.FileFormat.Json.Export;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 using Xunit;
 
@@ -37,7 +38,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
     public async Task AssessDataLossAsync_PreservesEntryData()
     {
         IFileWriter plugin = new JsonCatalogPlugin(new RecordingTranslationService());
-        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.File);
+        var entry = new CatalogItem("track", "Track", CatalogItemKind.File);
 
         var assessment = await plugin.AssessDataLossAsync("catalog.json", new InMemoryCatalogRepository(new[] { entry }));
 
@@ -55,7 +56,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
     public async Task AssessDataLossAsync_WarnsAboutOlderReadersWithoutCollapsingNames()
     {
         var writer = new JsonCatalogPlugin(new RecordingTranslationService());
-        var record = new CatalogRecord("track", "Track", CatalogRecordKind.File)
+        var record = new CatalogItem("track", "Track", CatalogItemKind.File)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
         };
@@ -79,16 +80,16 @@ public sealed class JsonCatalogPluginTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "catalog.json");
         var lastWriteTime = new DateTimeOffset(2026, 12, 10, 2, 45, 37, TimeSpan.FromHours(2));
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("b", "Folder", CatalogRecordKind.Folder)
+            new("b", "Folder", CatalogItemKind.Folder)
             {
                 Path = "/Folder",
                 SourceType = "internet-source",
                 ChildrenCount = 1,
-                ContentsState = CatalogRecordContentsState.Incomplete
+                ContentsState = CatalogItemContentsState.Incomplete
             },
-            new("a", "Música.mp3", CatalogRecordKind.File)
+            new("a", "Música.mp3", CatalogItemKind.File)
             {
                 ParentId = "b",
                 Size = 512,
@@ -141,7 +142,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
     {
         var target = Path.Combine(workspace.FullName, "catalog.json");
         using var tags = JsonDocument.Parse("""[{"id":"favorite","name":"Favorite"}]""");
-        var entry = new CatalogRecord("track", "Track", CatalogRecordKind.Folder)
+        var entry = new CatalogItem("track", "Track", CatalogItemKind.Folder)
         {
             SourceType = "magix.account",
             Properties = new SkyCD.SDK.Properties.PropertiesCollection
@@ -154,12 +155,11 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 }
             }
         };
-        await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }),
-            new Dictionary<string, object?>
-            {
-                ["tagDefinitions"] = tags.RootElement,
-                ["locationDefinitions"] = new[] { new { Id = "basement", Name = "Basement" } }
-            });
+        await new JsonCatalogPlugin(new RecordingTranslationService()).WriteAsync(target, new InMemoryCatalogRepository(new[] { entry }, new PropertiesCollection
+        {
+            ["tagDefinitions"] = tags.RootElement,
+            ["locationDefinitions"] = new[] { new { Id = "basement", Name = "Basement" } }
+        }));
 
         await using var stream = File.OpenRead(target);
         using var output = await JsonDocument.ParseAsync(stream);
@@ -182,8 +182,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         using var section = JsonDocument.Parse("[]");
         var plugin = new JsonCatalogPlugin(new RecordingTranslationService());
         var exception = await Assert.ThrowsAsync<JsonReservedSectionException>(() => plugin.WriteAsync(
-            target, new InMemoryCatalogRepository(),
-            new Dictionary<string, object?> { ["nodes"] = section.RootElement }));
+            target, new InMemoryCatalogRepository(properties: new PropertiesCollection { ["nodes"] = section.RootElement })));
         Assert.Equal("nodes", exception.SectionName);
         Assert.Contains("'nodes'", exception.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(target));
