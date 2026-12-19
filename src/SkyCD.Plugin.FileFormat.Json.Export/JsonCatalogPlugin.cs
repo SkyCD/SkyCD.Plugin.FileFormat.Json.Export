@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 
 namespace SkyCD.Plugin.FileFormat.Json.Export;
@@ -44,9 +45,9 @@ public sealed class JsonCatalogPlugin : IFileExporter
     public int ExactPropertyNamesVersion => 1;
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        ICatalogReadRepository catalog, CancellationToken cancellationToken = default)
+        ICatalog catalog, CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var olderReaders = new OlderReaderPropertyNameAssessment();
         await foreach (var record in records.WithCancellation(cancellationToken))
@@ -63,14 +64,15 @@ public sealed class JsonCatalogPlugin : IFileExporter
         ];
     }
 
-    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
-        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, ICatalog catalog,
+        CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var rows = ProjectRowsAsync(records, cancellationToken);
+        var metadata = catalog.Properties;
         object payload = rows;
-        if (metadata is { Count: > 0 })
+        if (metadata.Count > 0)
         {
             var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
@@ -106,7 +108,7 @@ public sealed class JsonCatalogPlugin : IFileExporter
     }
 
     private static async IAsyncEnumerable<Dictionary<string, object?>> ProjectRowsAsync(
-        IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken)
+        IAsyncEnumerable<CatalogItem> records, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
