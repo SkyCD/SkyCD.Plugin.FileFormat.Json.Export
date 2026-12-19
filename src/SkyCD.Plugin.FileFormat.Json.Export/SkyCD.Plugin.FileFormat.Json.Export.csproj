@@ -8,7 +8,7 @@
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
-        <AssemblyTitle>SkyCD JSON Export</AssemblyTitle>
+        <AssemblyTitle>JSON Catalog Export</AssemblyTitle>
         <Description>Exports catalogs in the SkyCD JSON format.</Description>
         <Version>0.1.7</Version>
         <PackageReadmeFile>README.md</PackageReadmeFile>
