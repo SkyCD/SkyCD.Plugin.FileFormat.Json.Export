@@ -6,3 +6,6 @@ exceptions:
           export:
             exceptions:
               json_reserved_section_exception: "JSON katalogo metaduomenyse naudojamas rezervuotas skyriaus pavadinimas."
+data_loss:
+  older_reader_property_names: "Senesnės katalogų skaityklės gali sujungti savybių pavadinimus, kurie skiriasi tik raidžių dydžiu arba kalba"
+  older_reader_unchecked: "Nepavyko visiškai patikrinti savybių pavadinimų suderinamumo su senesnėmis skaityklėmis"

@@ -1,6 +1,7 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
-using SkyCD.SDK.Properties;
+using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,9 +10,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.Plugin.FileFormat.Json.Export;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.Database.Catalog.Items;
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.FileFormats.Writing;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.Json.Export.Tests;
@@ -26,8 +28,8 @@ public sealed class JsonCatalogPluginTests : IDisposable
     public void SupportedFormat_ExposesOnlyTheExporterRole()
     {
         var plugin = new JsonCatalogPlugin(new RecordingTranslationService());
-        Assert.IsAssignableFrom<IFileExporter>(plugin);
-        Assert.IsNotAssignableFrom<IFileReader>(plugin);
+        Assert.IsAssignableFrom<IFileExporterCapability>(plugin);
+        Assert.IsNotAssignableFrom<IFileReaderCapability>(plugin);
         Assert.Equal("skycd-json", plugin.SupportedFormat.FormatId);
         Assert.Contains(".json", plugin.SupportedFormat.Extensions);
         Assert.False(plugin.SupportedFormat.CanRead);
@@ -37,19 +39,14 @@ public sealed class JsonCatalogPluginTests : IDisposable
     [Fact]
     public async Task AssessDataLossAsync_PreservesEntryData()
     {
-        IFileWriter plugin = new JsonCatalogPlugin(new RecordingTranslationService());
+        IFileWriterCapability plugin = new JsonCatalogPlugin(new RecordingTranslationService());
         var entry = new CatalogItem("track", "Track", CatalogItemKind.File);
 
         var assessment = await plugin.AssessDataLossAsync("catalog.json", new InMemoryCatalogRepository(new[] { entry }));
 
-        Assert.Collection(assessment, tags =>
-        {
-            Assert.Equal(("tags", "tagDefinitions", 0), (tags.Category, tags.Name, tags.AffectedCount));
-        }, locations =>
-        {
-            Assert.Equal(("locations", "locationDefinitions", 0),
-                (locations.Category, locations.Name, locations.AffectedCount));
-        });
+        Assert.False(assessment.HasLoss);
+        Assert.Equal(0, assessment[FileFormatDataLossCategories.CatalogMetadata]);
+        Assert.Equal(0, assessment[FileFormatDataLossCategories.Statuses]);
     }
 
     [Fact]
@@ -58,15 +55,13 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var writer = new JsonCatalogPlugin(new RecordingTranslationService());
         var record = new CatalogItem("track", "Track", CatalogItemKind.File)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
         };
         var records = new[] { record };
         var target = Path.Combine(workspace.FullName, "compatibility.json");
 
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new InMemoryCatalogRepository(records)),
-            item => item.AffectedCount > 0);
-        Assert.Equal("propertyNameOlderReaderCompatibility", warning.Name);
-        Assert.Equal("Track (Rating / rating)", warning.Sample);
+        var warning = await writer.AssessDataLossAsync(target, new InMemoryCatalogRepository(records));
+        Assert.Equal(1, warning["plugins.fileformat.json.export.data_loss.older_reader_property_names"]);
 
         await writer.WriteAsync(target, new InMemoryCatalogRepository(records));
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(target));
@@ -94,7 +89,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
                 ParentId = "b",
                 Size = 512,
                 Status = "tracked",
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
                 {
                     ["Tag"] = "case-sensitive",
                     ["tag"] = 42,
@@ -145,7 +140,7 @@ public sealed class JsonCatalogPluginTests : IDisposable
         var entry = new CatalogItem("track", "Track", CatalogItemKind.Folder)
         {
             SourceType = "magix.account",
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["Tags"] = new[] { "favorite" },
                 [KnownPropertyKeys.LiveSourceConfiguration] = new Dictionary<string, object?>
