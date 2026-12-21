@@ -1,8 +1,8 @@
-using SkyCD.SDK.Services;
+using SkyCD.SDK.FileFormats.DataLoss;
+using SkyCD.SDK.Localization;
 using SkyCD.Plugin.FileFormat.Json.Export.Export;
 using SkyCD.Plugin.FileFormat.Json.Export.Exceptions;
-using SkyCD.SDK.Localization;
-using SkyCD.SDK.Properties;
+using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,13 +10,15 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.Database.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
+using SkyCD.SDK.FileFormats;
+using SkyCD.SDK.FileFormats.Writing;
 
 namespace SkyCD.Plugin.FileFormat.Json.Export;
 
-public sealed class JsonCatalogPlugin : IFileExporter
+public sealed class JsonCatalogPlugin : IFileExporterCapability
 {
     public JsonCatalogPlugin(ITranslationService registry)
     {
@@ -44,7 +46,7 @@ public sealed class JsonCatalogPlugin : IFileExporter
 
     public int ExactPropertyNamesVersion => 1;
 
-    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+    public async Task<FileFormatDataLossCollection> AssessDataLossAsync(string fileName,
         ICatalog catalog, CancellationToken cancellationToken = default)
     {
         var records = catalog.Items.GetAll(cancellationToken);
@@ -56,12 +58,10 @@ public sealed class JsonCatalogPlugin : IFileExporter
             olderReaders.Add(record);
         }
 
-        return
-        [
-            .. olderReaders.GetLosses(),
-            new("tags", "tagDefinitions", 0),
-            new("locations", "locationDefinitions", 0)
-        ];
+        var losses = olderReaders.GetLosses();
+        losses.Add(FileFormatDataLossCategories.CatalogMetadata, 0);
+        losses.Add(FileFormatDataLossCategories.Statuses, 0);
+        return losses;
     }
 
     public async Task<long> WriteAsync(string destinationPath, ICatalog catalog,
